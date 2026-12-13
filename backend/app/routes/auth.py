@@ -4,14 +4,13 @@ from app.models.user import User
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
 
-# Membuat Blueprint untuk Auth
+# Create Blueprint for Auth
 auth_bp = Blueprint('auth', __name__)
 
 @auth_bp.route('/register', methods=['POST'])
 def register():
-
     """
-    Endpoint untuk Register User Baru
+    Endpoint for Registering a New User
     ---
     tags:
       - Auth
@@ -41,24 +40,24 @@ def register():
               example: rahasia123
     responses:
       201:
-        description: Registrasi berhasil, mengembalikan token dan data user
+        description: Registration successful, returns token and user data
       400:
-        description: Ada field yang kosong atau format tidak valid
+        description: Missing fields or invalid format
       409:
-        description: Username atau email sudah terdaftar
+        description: Username or email already registered
     """
 
     data = request.get_json()
 
-    # 1. Validasi input sederhana
+    # 1. Basic input validation
     if not data or not data.get('username') or not data.get('email') or not data.get('password') or not data.get('full_name'):
-        return jsonify({"status": "error", "message": "Semua field (username, email, password, full_name) wajib diisi"}), 400
+        return jsonify({"status": "error", "message": "All fields (username, email, password, full_name) are required"}), 400
 
-    # 2. Cek apakah username atau email sudah ada di database
+    # 2. Check if username or email already exists in the database
     if User.query.filter_by(username=data['username']).first() or User.query.filter_by(email=data['email']).first():
-        return jsonify({"status": "error", "message": "Username atau email sudah terdaftar"}), 409
+        return jsonify({"status": "error", "message": "Username or email already registered"}), 409
 
-    # 3. Buat user baru dan hash password-nya
+    # 3. Create new user and hash the password
     new_user = User(
         username=data['username'],
         email=data['email'],
@@ -66,16 +65,16 @@ def register():
         password_hash=generate_password_hash(data['password'])
     )
 
-    # 4. Simpan ke database
+    # 4. Save to database
     db.session.add(new_user)
     db.session.commit()
 
-    # 5. Buat token JWT untuk user yang baru daftar
+    # 5. Generate JWT token for the newly registered user
     access_token = create_access_token(identity=str(new_user.id))
 
     return jsonify({
         "status": "success",
-        "message": "Registrasi berhasil",
+        "message": "Registration successful",
         "data": {
             "token": access_token,
             "user": {
@@ -90,9 +89,8 @@ def register():
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
-
     """
-    Endpoint untuk Login User
+    Endpoint for User Login
     ---
     tags:
       - Auth
@@ -114,29 +112,29 @@ def login():
               example: rahasia123
     responses:
       200:
-        description: Login berhasil, mengembalikan token JWT
+        description: Login successful, returns JWT token
       401:
-        description: Username atau password salah
+        description: Invalid username or password
     """
 
     data = request.get_json()
 
     if not data or not data.get('username') or not data.get('password'):
-        return jsonify({"status": "error", "message": "Username dan password wajib diisi"}), 400
+        return jsonify({"status": "error", "message": "Username and password are required"}), 400
 
-    # 1. Cari user berdasarkan username
+    # 1. Find user by username
     user = User.query.filter_by(username=data['username']).first()
 
-    # 2. Cek apakah user ada DAN password-nya cocok
+    # 2. Check if user exists AND password matches
     if not user or not check_password_hash(user.password_hash, data['password']):
-        return jsonify({"status": "error", "message": "Username atau password salah"}), 401
+        return jsonify({"status": "error", "message": "Invalid username or password"}), 401
 
-    # 3. Buat token JWT
+    # 3. Generate JWT token
     access_token = create_access_token(identity=str(user.id))
 
     return jsonify({
         "status": "success",
-        "message": "Login berhasil",
+        "message": "Login successful",
         "data": {
             "token": access_token,
             "user": {
@@ -150,13 +148,26 @@ def login():
 
 
 @auth_bp.route('/me', methods=['GET'])
-@jwt_required() # <-- Ini pengaman agar endpoint hanya bisa diakses jika bawa token
+@jwt_required() # <-- Security decorator to ensure endpoint is accessed with a token
 def get_me():
+    """
+    Endpoint to get the profile of the currently logged-in user
+    ---
+    tags:
+      - Auth
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: Successfully retrieved user data
+      401:
+        description: Invalid or missing token
+    """
     current_user_id = int(get_jwt_identity())
     user = User.query.get(current_user_id)
 
     if not user:
-        return jsonify({"status": "error", "message": "User tidak ditemukan"}), 404
+        return jsonify({"status": "error", "message": "User not found"}), 404
 
     return jsonify({
         "status": "success",
